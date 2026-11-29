@@ -1,0 +1,24 @@
+name: doppler
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+
+  # SDR / Pluto
+  - libiio>=0.25,<1.0      # C library + iio_info tools; stay on 0.2x for pyadi-iio
+  - pylibiio>=0.25,<1.0    # Python bindings, must match libiio
+  - pyadi-iio
+
+  # DSP and plotting
+  - numpy
+  - scipy
+  - matplotlib
+  - pyqtgraph              # live display (Script 6)
+  - pyqt                   # Qt backend for pyqtgraph
+
+  # Reference sensor over serial (ESP32 lidar/ultrasonic)
+  - pyserial
+
+  # Testing and notebooks
+  - pytest
+  - ipykernel
