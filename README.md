@@ -2,8 +2,6 @@
 
 A 2.4 GHz continuous-wave (CW) Doppler radar built on an **ADALM-Pluto SDR**, with a Python signal-processing chain that measures the signed radial velocity of moving targets in real time, displays their micro-Doppler signatures, and is **validated against an independent reference measurement** with quantified error.
 
-> **Status: in progress.** The DSP module (`radar/dsp.py`) is under development. See [Roadmap](#roadmap) for current progress.
-
 ---
 
 ## Table of contents
@@ -18,7 +16,6 @@ A 2.4 GHz continuous-wave (CW) Doppler radar built on an **ADALM-Pluto SDR**, wi
 - [Setup](#setup)
 - [Usage](#usage)
 - [Calibration and validation](#calibration-and-validation)
-- [Roadmap](#roadmap)
 - [Scope and limitations](#scope-and-limitations)
 - [Regulatory note](#regulatory-note)
 - [References](#references)
@@ -226,20 +223,6 @@ Always keep receive gain in **manual** mode; AGC changes between buffers break c
 - Live display ≥ 10 Hz with < 0.5 s latency
 
 **Error budget considered:** cosine (aspect) angle, bistatic geometry of separate TX/RX antennas, spectral resolution and interpolation, reference-sensor noise (amplified by differentiation), time alignment, and target extent for people.
-
-## Roadmap
-
-- [x] Environment, Pluto drivers, firmware update (v0.39), connectivity checks
-- [ ] **Script 1:** `radar/dsp.py` + synthetic acceptance test *(in progress)*
-- [ ] **Script 2:** `pluto_io.py` + TX→RX loopback tone test
-- [ ] **Script 3:** over-the-air captures, first hand-wave Doppler
-- [ ] **Script 4:** continuous streaming / dropped-sample test
-- [ ] **Script 5:** synthetic Doppler calibration table
-- [ ] **Script 6:** live display (spectrum, velocity, spectrogram)
-- [ ] **Script 7:** validation against independent reference (bias, RMSE, error budget)
-- [ ] Micro-Doppler gallery: pendulum, fan, walking, with physics comparisons
-- [ ] Stretch: spectrogram-based CNN motion classifier
-- [ ] Write-up
 
 ## Scope and limitations
 
