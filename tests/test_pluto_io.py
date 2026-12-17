@@ -1,7 +1,7 @@
+import numpy as np
 import pytest
 
-from radar import pluto_io
-
+from radar import config, pluto_io
 
 BAD_REQUESTS = [
     ({"fc": 2.5e9},              "fc above ISM band"),
@@ -23,3 +23,100 @@ def test_configure_rejects_before_touching_device(kwargs):
     # and this test would fail. So passing proves "validate first".
     with pytest.raises(ValueError):
         pluto_io.configure(None, **kwargs)
+
+
+BAD_TONES = [
+    ({"amplitude": 1.5},             "amplitude above 1"),
+    ({"amplitude": 0},               "amplitude zero"),
+    ({"amplitude": float("nan")},    "amplitude NaN"),
+    ({"n_samples": 0},               "n_samples zero"),
+    ({"n_samples": 10.5},            "n_samples not an integer"),
+    ({"n_samples": 10_005},          "1000.5 cycles (seam jump)"),
+    ({"f_tone": 600e3},              "tone above Nyquist"),
+    ({"f_tone": 100_005},            "100_005 Hz in 10_000 samples"),
+]
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [case for case, _ in BAD_TONES],
+    ids=[label for _, label in BAD_TONES],
+)
+def test_start_tone_rejects_before_touching_device(kwargs):
+    with pytest.raises(ValueError):
+        pluto_io.start_tone(None, **kwargs)
+
+class FakeSdr:
+    """Stand-in for adi.Pluto with just the attributes start_tone uses.
+    Records calls so tests can check what would have been transmitted."""
+
+    def __init__(self, tx_lo=2_439_999_998, tx_gain=-40, sample_rate=1_000_000):
+        self.tx_lo = tx_lo
+        self.tx_hardwaregain_chan0 = tx_gain
+        self.sample_rate = sample_rate
+        self.tx_cyclic_buffer = False
+        self.calls = []          # e.g. ["destroy", "tx"]
+        self.sent = None         # last array passed to tx()
+
+    def tx_destroy_buffer(self):
+        self.calls.append("destroy")
+
+    def tx(self, x):
+        self.calls.append("tx")
+        self.cyclic_at_tx = self.tx_cyclic_buffer
+        self.sent = x
+
+
+UNSAFE_DEVICES = [
+    (FakeSdr(tx_lo=2_483_450_000), ValueError,   "emitted freq above ISM band"),
+    (FakeSdr(tx_gain=-10),         ValueError,   "device TX too loud"),
+    (FakeSdr(sample_rate=2_000_000), RuntimeError, "device fs mismatch"),
+]
+
+
+@pytest.mark.parametrize(
+    "sdr, error",
+    [(sdr, err) for sdr, err, _ in UNSAFE_DEVICES],
+    ids=[label for _, _, label in UNSAFE_DEVICES],
+)
+def test_start_tone_unsafe_device_never_transmits(sdr, error):
+    with pytest.raises(error):
+        pluto_io.start_tone(sdr)
+    # The safety property: an unsafe request must never reach tx().
+    assert "tx" not in sdr.calls
+
+
+def test_start_tone_negative_offset_near_band_top_is_allowed():
+    # LO + 100 kHz would leave the band, but LO - 100 kHz stays inside:
+    # proves the check uses the emitted frequency, not the LO alone.
+    sdr = FakeSdr(tx_lo=2_483_450_000)
+    pluto_io.start_tone(sdr, f_tone=-100e3)
+    assert sdr.calls == ["destroy", "tx"]
+
+
+def test_start_tone_transmits_clean_scaled_tone():
+    sdr = FakeSdr()
+    x = pluto_io.start_tone(sdr, amplitude=0.5)
+
+    # Stops any old buffer first, then transmits once in cyclic mode.
+    assert sdr.calls == ["destroy", "tx"]
+    assert sdr.cyclic_at_tx is True
+    assert x is sdr.sent
+
+    # Scaled to DAC counts: constant magnitude 0.5 * 2**14.
+    assert np.allclose(np.abs(x), 0.5 * 2**14)
+
+    # Single spectral line at +f_tone: all energy in one FFT bin.
+    X = np.fft.fft(x)
+    f = np.fft.fftfreq(len(x), 1 / sdr.sample_rate)
+    k = np.argmax(np.abs(X))
+    assert f[k] == pytest.approx(config.f_tone)
+    leakage = np.delete(np.abs(X), k).max() / np.abs(X[k])
+    assert leakage < 1e-9
+
+
+def test_start_tone_twice_stops_first_tone():
+    sdr = FakeSdr()
+    pluto_io.start_tone(sdr)
+    pluto_io.start_tone(sdr)
+    assert sdr.calls == ["destroy", "tx", "destroy", "tx"]

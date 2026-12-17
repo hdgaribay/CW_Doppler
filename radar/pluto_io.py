@@ -1,84 +1,79 @@
+
 import math
 import warnings
 
-
 import adi
-import numpy as np
-
+import operator, numpy as np
 
 from . import config
 
 
-def connect(uri = config.uri):
-    """Open the Pluto and return the adi.Pluto object.
+# 1. CONNECT TO THE PLUTO SDR
 
-    Parameters
-    ----------
-    uri : str
-        IIO context URI, e.g. "ip:192.168.2.1" or "usb:2.4.5".
 
-    Returns
-    -------
-    adi.Pluto
-        Connected device object.
-
-    Raises
-    ------
-    ConnectionError
-        If no Pluto answers at `uri`.
-    """
+def connect(uri=config.uri):
+    """Connect to the Pluto SDR and return the device object."""
 
     try:
+        # Create a Pluto SDR object using the specified connection address
         sdr = adi.Pluto(uri=uri)
+
     except Exception as e:
-        # Re-raise as a specific type with an actionable message.
-        # `from e` chains pyadi's (and libiio's) original error underneath.
-        raise ConnectionError(f"could not connect to pluto at {uri}. "
-        "Is it plugged in? check with iio_info -s"
+        # If connection fails, display a more helpful error message
+        raise ConnectionError(
+            f"could not connect to pluto at {uri}. "
+            "Is it plugged in? check with iio_info -s"
         ) from e
+
+    # Return the connected Pluto SDR object
     return sdr
 
 
+# 2. CONFIGURE THE PLUTO SDR
 def configure(sdr, fc=config.fc, fs=config.fs, rx_gain_db=config.rx_gain_db,
               tx_atten_db=config.tx_atten_db, buffer_size=config.rx_buffer_size):
-    """Set LOs (rx = tx = fc), sample rate, RF bandwidths (~fs), manual RX gain,
-    TX attenuation and buffer size.
+    """Configure Pluto frequency, sampling rate, gain and buffer size."""
 
-    Raises ValueError, before touching the device, if fc is outside
-    2.400–2.4835 GHz or tx_atten_db > -20.
-
-    Returns a dict of the settings read back from the device.
-    """
-    # --- Validation: pure Python, runs before any sdr access ---
-
-    # Write the ALLOWED condition, then negate it. Any comparison with NaN is
-    # False, so "inside" is False for NaN and `not inside` rejects it.
+    # Check that the center frequency is within the allowed ISM band
     if not (config.ism_lo <= fc <= config.ism_hi):
         raise ValueError(
             f"fc={fc / 1e9:.4f} GHz outside ISM band "
             f"{config.ism_lo / 1e9:.4f}–{config.ism_hi / 1e9:.4f} GHz"
         )
-    # Same pattern. Attenuation is negative: -40 is quiet, -10 is loud,
-    # so "allowed" means at or below the limit.
+
+    # Check that TX attenuation is sufficiently negative
+    # More negative attenuation means a quieter transmitted signal
     if not (tx_atten_db <= config.tx_atten_max_db):
         raise ValueError(
             f"tx_atten_db={tx_atten_db} dB exceeds limit "
-            f"{config.tx_atten_max_db} dB (more negative = quieter)"
+            f"{config.tx_atten_max_db} dB"
         )
 
-
-    
+    # Set the receiver and transmitter center frequencies
     sdr.rx_lo = int(fc)
     sdr.tx_lo = int(fc)
+
+    # Set the sampling frequency
     sdr.sample_rate = int(fs)
+
+    # Set the receiver and transmitter RF bandwidths
     sdr.rx_rf_bandwidth = int(fs)
     sdr.tx_rf_bandwidth = int(fs)
+
+    # Disable automatic gain control and use manual RX gain
     sdr.gain_control_mode_chan0 = "manual"
     sdr.rx_hardwaregain_chan0 = rx_gain_db
+
+    # Set transmitter attenuation
     sdr.tx_hardwaregain_chan0 = tx_atten_db
+
+    # Clear the existing RX buffer before changing its size
     sdr.rx_destroy_buffer()
+
+    # Set the number of samples collected in each RX buffer
     sdr.rx_buffer_size = buffer_size
 
+    # Read back the settings from the Pluto to check their values
     settings = {
         "rx_lo": sdr.rx_lo,
         "tx_lo": sdr.tx_lo,
@@ -91,40 +86,61 @@ def configure(sdr, fc=config.fc, fs=config.fs, rx_gain_db=config.rx_gain_db,
         "rx_buffer_size": sdr.rx_buffer_size,
     }
 
-
+    # Check that the receiver and transmitter frequencies match
     if settings["rx_lo"] != settings["tx_lo"]:
         diff = settings["tx_lo"] - settings["rx_lo"]
+
+        # Raise an error if the TX and RX frequencies are different
         raise RuntimeError(
             f"LO mismatch: rx_lo={settings['rx_lo']} Hz, "
             f"tx_lo={settings['tx_lo']} Hz (diff {diff:+} Hz). "
             "Stationary echoes will not land at DC."
         )
 
+    # Return the dictionary containing the configured settings
     return settings
 
-def capture(sdr,n_samples,n_flush = 3):
+
+# 3. CAPTURE IQ SAMPLES FROM THE PLUTO SDR
+
+def capture(sdr, n_samples, n_flush=3):
+
+    # Check that the requested number of samples is positive
     if n_samples <= 0:
         raise ValueError(f"n_samples must be positive, got {n_samples}")
 
-    # throw away old buffers
-    for _ in range(n_flush): 
+    # Discard the first few RX buffers to avoid using old samples
+    for _ in range(n_flush):
         sdr.rx()
 
-
-    # collect so we get at least n_samples
+    # Get the number of samples contained in each RX buffer
     buf = sdr.rx_buffer_size
-    n_calls = math.ceil(n_samples/buf)
+
+    # Calculate how many buffer reads are needed to collect enough samples
+    # math.ceil rounds up so that we collect at least n_samples
+    n_calls = math.ceil(n_samples / buf)
+
+    # Create an empty list to store the received buffers
     blocks = []
+
+    # Collect the required number of RX buffers
     for _ in range(n_calls):
         blocks.append(sdr.rx())
 
-    # join once, trim the excess and fit dtype
+    # Join all buffers into one array, keep exactly n_samples,
+    # and convert the samples to complex128
     x = np.concatenate(blocks)[:n_samples].astype(np.complex128)
 
-    # Clip check on I and Q separately: each ADC saturates on its own
-    clipped = (np.abs(x.real) >= config.adc_clip_counts) | \
-              (np.abs(x.imag) >= config.adc_clip_counts)
+    # Check whether either the I or Q component reaches the ADC clipping threshold
+    clipped = (
+        (np.abs(x.real) >= config.adc_clip_counts) |  # Check for clipping in I
+        (np.abs(x.imag) >= config.adc_clip_counts)    # Check for clipping in Q
+    )
+
+    # Count how many samples are clipped
     n_clipped = int(np.count_nonzero(clipped))
+
+    # If any samples are clipped, display a warning
     if n_clipped:
         warnings.warn(
             f"ADC clipping: {n_clipped} of {n_samples} samples "
@@ -133,5 +149,61 @@ def capture(sdr,n_samples,n_flush = 3):
             stacklevel=2,
         )
 
+    # Return the captured IQ samples
     return x
 
+def start_tone(sdr,f_tone = config.f_tone, amplitude = 0.5, n_samples = 10000, fs= config.fs):
+    
+    if not (0 < amplitude <= 1):
+        raise ValueError(f"amplitude={amplitude} must satisfy 0 < amplitude <= 1")
+
+    try:
+        n_samples = operator.index(n_samples)   # accepts int and np.int64, rejects 10.5
+    except TypeError:
+        raise ValueError(f"n_samples={n_samples!r} must be an integer") from None
+    if n_samples <= 0:
+        raise ValueError(f"n_samples={n_samples} must be positive")
+
+    if not (abs(f_tone) < fs / 2):
+        raise ValueError(f"|f_tone|={abs(f_tone)} Hz must be below fs/2={fs / 2} Hz")
+
+
+    n_cycles = f_tone * n_samples / fs
+    if abs(n_cycles - round(n_cycles)) > 1e-6:
+        raise ValueError(
+            f"n_samples={n_samples} holds {n_cycles:.6f} cycles of {f_tone} Hz; "
+            f"needs an integer (period = {fs / f_tone:g} samples)"
+        )
+
+    # Device checks: read back what the hardware will actually do
+
+    if sdr.sample_rate != int(fs):
+        raise RuntimeError(
+            f"device sample_rate={sdr.sample_rate} != fs={fs}; tone would be "
+            "at the wrong frequency and the cycle check would be invalid"
+        )
+
+    f_emit = sdr.tx_lo + f_tone                 # what actually goes on the air
+    if not (config.ism_lo <= f_emit <= config.ism_hi):
+        raise ValueError(
+            f"emitted frequency {f_emit / 1e9:.6f} GHz outside ISM band "
+            f"{config.ism_lo / 1e9:.4f}–{config.ism_hi / 1e9:.4f} GHz"
+        )
+
+    tx_gain = sdr.tx_hardwaregain_chan0
+    if not (tx_gain <= config.tx_atten_max_db):
+        raise ValueError(
+            f"device TX attenuation {tx_gain} dB exceeds limit "
+            f"{config.tx_atten_max_db} dB"
+        )
+    
+    n = np.arange(n_samples)
+    x = amplitude * 2**14 * np.exp(2j * np.pi * f_tone * n / fs)
+    stop_tx(sdr)                    # pyadi refuses tx() while a cyclic buffer is active
+    sdr.tx_cyclic_buffer = True     # must be set before tx()
+    sdr.tx(x)
+    return x
+
+
+def stop_tx(sdr):
+    sdr.tx_destroy_buffer()

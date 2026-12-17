@@ -4,6 +4,7 @@ from . import config
 stages = [10,10,5] 
 pb_edges = [1000,1000,400] # passband edges for decimation filters
 sb_edges = [99000,9000,1000]
+
 def mixdown(x,fs,f_shift,n0 = 0):
     n = n0 + np.arange(len(x))
     x_shifted = x * np.exp(-1j*2*np.pi*(f_shift/fs)*n)
@@ -12,7 +13,7 @@ def mixdown(x,fs,f_shift,n0 = 0):
 def design_stage(fs_in,passedge,stopedge):
     delta_w = 2*np.pi*(stopedge-passedge)/(fs_in)
     est = 72/(2.285*delta_w) # kaiser method for estimated taps
-    num_taps = int(np.ceil(est)) | 1
+    num_taps = int(np.ceil(est)) | 1 # ensure odd num_taps
     bands = [0,passedge,stopedge,fs_in/2]
     desired = [1,0]
     weight = [1,580]
@@ -37,6 +38,7 @@ def remove_clutter(x,method):
     if method == "mean":
         return x-np.mean(x)
     raise ValueError(f"unknown method: {method!r}")
+
 def spectrum_db(x,fs,nfft = config.N_fft):
     hann_window = signal.get_window("hann",nfft)
     x_win = x * hann_window
@@ -47,10 +49,10 @@ def spectrum_db(x,fs,nfft = config.N_fft):
     return f, P_db
 
 def peak_freq(f,P_db,guard_hz = config.guard_hz): 
-    P = P_db.copy()
-    mask = np.abs(f) < guard_hz
-    P[mask] = -np.inf 
-    k = np.argmax(P) # position of largest value
+    P = P_db.copy() # Create a copy to preserve the original spectrum for interpolation
+    mask = np.abs(f) < guard_hz # Identify frequency bins within the guard region around 0 Hz
+    P[mask] = -np.inf  # Exclude guard-region bins from peak detection
+    k = np.argmax(P) # Find the index of the largest remaining peak
     if k == 0 or k == len(f) - 1:
         return f[k]
     alpha = P_db[k-1]
@@ -67,7 +69,7 @@ def doppler_to_velocity(f_d,fc = config.fc):
     return velocity
 
 def spectrogram_db(x, fs, nfft=config.N_fft, hop=config.hop):
-    n_frames = 1 + (len(x) - nfft) // hop          # complete frames only
+    n_frames = 1 + (len(x) - nfft) // hop   # complete frames only
     S_db = np.empty((nfft, n_frames))
     for i in range(n_frames):
         start = i * hop

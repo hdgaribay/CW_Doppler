@@ -12,4 +12,5 @@ tx_atten_max_db = -20
 rx_buffer_size = 2**16
 ism_lo = 2.400e9
 ism_hi = 2.4835e9
-adc_clip_counts = 2040     # 12-bit ADC full scale is about ±2048; warn at or above this
+adc_clip_counts = 2040     
+adc_full_scale = 2048       # 12-bit ADC full scale is about ±2048; warn at or above this
