@@ -30,7 +30,6 @@ Build a calibrated CW Doppler radar that:
 2. Displays **micro-Doppler signatures** (how a target's motion changes over time).
 3. Is **validated against an independent velocity reference**, with bias, RMSE, and an error budget.
 
-In one sentence: *the radar says the target moved at X m/s; an independent measurement says Y m/s; here is how closely they agree and why.*
 
 ## What the system shows
 
