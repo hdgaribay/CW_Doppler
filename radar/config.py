@@ -1,4 +1,4 @@
-fc = 2.44e9
+fc = 2.475e9
 fs = 1e6
 f_tone = 100e3
 decim = 500
