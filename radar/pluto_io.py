@@ -1,4 +1,9 @@
+"""Talk to the ADALM-Pluto: connect, configure, receive and transmit.
 
+The only module that imports adi (pyadi-iio). Every setting is checked against
+the safety limits in config.py (ISM band, TX attenuation) before it reaches
+the hardware.
+"""
 import math
 import warnings
 
@@ -104,6 +109,11 @@ def configure(sdr, fc=config.fc, fs=config.fs, rx_gain_db=config.rx_gain_db,
 # 3. CAPTURE IQ SAMPLES FROM THE PLUTO SDR
 
 def capture(sdr, n_samples, n_flush=3):
+    """Receive n_samples IQ samples and return them as a complex128 array.
+
+    First throws away n_flush buffers (old samples, and time for the radio to
+    settle after a change). Warns if any sample reaches the ADC clipping level.
+    """
 
     # Check that the requested number of samples is positive
     if n_samples <= 0:
@@ -153,7 +163,15 @@ def capture(sdr, n_samples, n_flush=3):
     return x
 
 def start_tone(sdr,f_tone = config.f_tone, amplitude = 0.5, n_samples = 10000, fs= config.fs):
-    
+    """Start transmitting a continuous tone at tx_lo + f_tone. Returns the TX buffer.
+
+    The buffer repeats forever (cyclic) until stop_tx(). It must hold a whole
+    number of tone cycles, or the jump at the seam creates fake Doppler lines.
+    Checks the arguments first, then the device (sample rate, emitted frequency
+    inside the ISM band, TX attenuation within the limit); nothing is
+    transmitted if any check fails. amplitude is a fraction of TX full scale.
+    """
+
     if not (0 < amplitude <= 1):
         raise ValueError(f"amplitude={amplitude} must satisfy 0 < amplitude <= 1")
 
@@ -206,4 +224,5 @@ def start_tone(sdr,f_tone = config.f_tone, amplitude = 0.5, n_samples = 10000, f
 
 
 def stop_tx(sdr):
+    """Stop transmitting (deletes the cyclic TX buffer). Safe to call when not transmitting."""
     sdr.tx_destroy_buffer()

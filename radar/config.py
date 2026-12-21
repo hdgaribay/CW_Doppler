@@ -1,3 +1,8 @@
+"""Radar settings and safety limits, shared by every module and script.
+
+Frequencies in Hz, gains in dB, ADC levels in counts. Change a value here,
+not in the code that uses it.
+"""
 fc = 2.475e9
 fs = 1e6
 f_tone = 100e3

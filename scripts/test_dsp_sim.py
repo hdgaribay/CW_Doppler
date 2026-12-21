@@ -24,6 +24,7 @@ results = []                               # (name, passed) for the summary
 
 
 def report(name, passed, detail):
+    """Print one PASS/FAIL line and remember the result for the summary."""
     results.append((name, passed))
     print(f"[{'PASS' if passed else 'FAIL'}] {name:32s} {detail}")
 
@@ -73,6 +74,7 @@ def run_chain(x, clutter_removal=True):
 
 # test cases
 def test_constant(fd, clutter_removal=True, label=None):
+    """Target at a constant Doppler fd (Hz): pass if the estimate is within TOL_HZ."""
     fd_hat, v_hat = run_chain(make_signal(fd), clutter_removal)
     v_true = dsp.doppler_to_velocity(fd)
     err = fd_hat - fd
@@ -83,7 +85,12 @@ def test_constant(fd, clutter_removal=True, label=None):
 
 
 def test_pendulum(amp_hz=15.0, f_swing=0.5, duration=4.0, tol_hz=0.5):
+    """Swinging target (sinusoidal Doppler): track it frame by frame and save the spectrogram.
+
+    Passes if every frame outside the guard band is within tol_hz of the truth.
+    """
     def fd_func(t):
+        """True Doppler (Hz) at time t: a sine of amplitude amp_hz at f_swing Hz."""
         return amp_hz * np.sin(2 * np.pi * f_swing * t)
 
     y = dsp.remove_clutter(to_baseband(make_signal(fd_func, duration=duration)), "mean")

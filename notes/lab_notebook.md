@@ -214,3 +214,106 @@ Repeated **[fill in: how many times, when]**. 2.475 GHz stayed among the quietes
   arm's length; revisit for Script 7 (a walking person at several metres).
 
 **My own notes:** **[fill in]**
+
+---
+
+## 2026-12-20: Script 3, pieces 2 and 3. First over-the-air Doppler
+
+**Goal:** transmit the tone through an antenna, record 10 s while moving a hand,
+and see the hand in a spectrogram. Check the sign of the velocity.
+
+**Setup**
+- Stock Pluto antennas on TX and RX, about 2 cm apart on the Pluto.
+- fc = 2.475 GHz (LO read-back exactly 2,475,000,000 Hz on both, so no 2 Hz offset
+  at this tuning). Tone +100 kHz, amplitude 0.5, TX -40 dB, RX gain 40 dB, 1 MSPS.
+- 10 s per take, saved as complex64 (80 MB) + JSON in `data/raw/`.
+- Processing (`scripts/plot_capture.py`): mixdown by 100 kHz, decimate to 2 kSPS,
+  drop 20 samples at **both** ends (filter start-up and tail), block-mean clutter
+  removal, spectrogram 512 / 64 (3.9 Hz bins, 32 ms hop).
+
+### Takes
+
+"Clutter" = the 0 Hz component after decimation, before clutter removal, in 0.5 s
+chunks. "Residual" = RMS after clutter removal (2 kSPS). Noise alone in 2 kHz would
+be about 0.045 counts.
+
+| Label | File (`data/raw/capture_...`) | Capture time | Level during TX | Peak | Clutter amplitude, phase span | Residual |
+|---|---|---:|---:|---:|---|---:|
+| still (fell over) | deleted | 10.39 s | -56.1 dBFS | 18 | phase jumped ~35° at 5.5 s | 0.79 counts |
+| wave50cm, slow | deleted | 10.38 s | -55.6 dBFS | 30 | steady | 0.155 counts |
+| still | `still_20261220_185802` | 10.41 s | -55.8 dBFS | 38 | 3.08-3.21, 2° | 0.071 counts |
+| wave50cm | `wave50cm_20261220_194601` | 10.39 s | -55.6 dBFS | 38 | 3.14-3.30, 3° | 0.173 counts |
+| toward_then_away | `toward_then_away_20261220_200714` | 10.41 s | -55.5 dBFS | 46 | 2.91-3.38, 10° | 0.239 counts |
+
+After TX off: -65.7 to -66.1 dBFS on every take (the floor), so `stop_tx` worked
+each time. Figures: `figures/capture_wave50cm_20261220_194601_spectrogram.png`,
+`figures/capture_toward_then_away_20261220_200714_spectrogram.png`.
+
+### Observations
+- **The leakage is small:** about 3.2 counts (-56 dBFS), 10 dB over the 1 MHz
+  floor, peak under 50 counts. Plenty of headroom at RX gain 40. In the spectrogram
+  it is about 63 dB above the noise per bin (processing gain of a 3.9 Hz bin vs.
+  1 MHz, about 54 dB), so the total RMS level is not a measure of usable signal.
+- **Capture time is about 10.4 s for 10 s** (expected about 10.2 s with the flush).
+  About 0.2 s of extra overhead, consistent across takes. Script 4 checks for drops.
+- **First still take: the setup fell over** about halfway. The clutter phase
+  jumped about 35° and the residual was 5× higher. The clutter phase in 0.5 s
+  chunks is a good "did anything move" check: steady within a few degrees when
+  nothing moves.
+- **Slow wave (first take):** only ±5-10 Hz (0.3-0.6 m/s), overlapping the ±4 Hz
+  guard. The known slow-target limitation from Script 1, now seen on real data.
+- **Faster wave:** about 10 cycles, roughly one every 0.9 s, ±15-25 Hz (±0.9-1.5 m/s),
+  well clear of the guard. One-sided at each moment (complex I/Q keeps the
+  direction); no visible mirror image. Sawtooth shape: fast swing to +, slower
+  sweep down through 0 to -.
+- **Faint interference burst** in a wave take at t ≈ 1.9 s: a vertical line across
+  all frequencies, matching the raw peak at 1.86 s. Mostly rejected by the decimator.
+
+### Sign test (`toward_then_away`)
+Hand at about 60 cm: one push toward the antennas, hold, one pull away.
+
+| Time | Spectrogram | Motion |
+|---|---|---|
+| ≈ 1.5 s | up to about **+50 Hz** (≈ +3 m/s), back to 0 | push toward |
+| 1.7-4.3 s | still; brighter 0 Hz line | hold |
+| ≈ 4.3 s | down to about **-65 to -75 Hz** (≈ -4 to -4.5 m/s) | pull away |
+
+**Result: approaching = positive Doppler, as `doppler_to_velocity` assumes.**
+Verified on hardware. (Script 5 checks it again with known synthetic offsets.)
+
+- **Brighter 0 Hz line during the hold:** the hand held close is a strong stationary
+  reflector, so the clutter differs between the hold and the rest. One mean for
+  the whole take fits neither (clutter amplitude varied 2.91-3.38, phase 10°). The
+  same effect as the fall, smaller. Second real case for a `"highpass"` clutter
+  method (Script 6).
+- Small events at about 5.1 s (+25 Hz streak, likely a small movement) and 8.1 s
+  (thin vertical line, about -80 to +40 Hz: sudden, burst-like).
+  **[fill in: anything happen at about 8 s?]**
+
+### Detection threshold is needed
+`peak_freq` always returns a frequency, even in frames with nothing moving. Frames
+whose "peak" landed beyond ±60 Hz (noise, not the hand):
+
+| Take | Frames beyond ±60 Hz |
+|---|---:|
+| still | 220 / 305 |
+| toward_then_away | 139 / 305 (most of it is at rest) |
+| wave50cm | 11 / 305 (the turnarounds) |
+
+Noise picks read up to about ±500 Hz (±30 m/s). A velocity track needs "no target"
+when the peak is not far enough above the noise.
+
+### Conclusions
+1. Over-the-air CW Doppler works with the stock antennas at arm's length; the hand
+   echo reaches about -12 dB re 1 count per bin against a noise level of about
+   -53 dB.
+2. Sign convention verified: approaching = positive.
+3. Limits seen on real data: block-mean clutter removal fails when the clutter
+   changes during a take; slow motion (< about 0.3 m/s) is lost in the guard;
+   `peak_freq` needs a detection threshold.
+
+### Open questions
+- Why is the capture time about 0.2 s over the expected 10.2 s?
+- What was the event at about 8.1 s in `toward_then_away`?
+
+**My own notes:** **[fill in]**

@@ -1,3 +1,11 @@
+"""Script 2, step 2: TX-to-RX loopback over an SMA cable. TRANSMITS.
+
+Sends the 100 kHz tone into the receiver through a cable and measures what
+the radio does to a known signal: tone level, DC spike, IQ image, 3rd
+harmonic, noise, and gain linearity across RX gains (gain_sweep).
+
+Run: python -m scripts.loopback_tone
+"""
 from radar import config, pluto_io,dsp
 import numpy as np
 import json
@@ -25,6 +33,11 @@ def acquire(sdr,rx_gain_db=0, tx_atten_db=config.tx_atten_db, amplitude=0.5, n_s
 
 
 def level_near(f,P_db,f_target,half_width_hz = 100):
+    """Highest level (dB) in the spectrum within ±half_width_hz of f_target.
+
+    Used to read the tone, DC, image and harmonic levels without needing them
+    to sit exactly on a bin.
+    """
     mask = np.abs(f-f_target) <= half_width_hz
     if not mask.any():
         raise ValueError(f"no bins within {half_width_hz} Hz of f_target={f_target} Hz")

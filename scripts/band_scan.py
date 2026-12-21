@@ -1,3 +1,10 @@
+"""Script 3, piece 1: receive-only scan of the ISM band for a quiet carrier.
+
+Tunes to each frequency from 2.405 to 2.475 GHz, listens for 0.5 s, and ranks
+the channels from quietest to busiest. Nothing is transmitted.
+
+Run: python -m scripts.band_scan
+"""
 import numpy as np
 from radar import pluto_io, config
 

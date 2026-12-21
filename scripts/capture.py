@@ -1,3 +1,11 @@
+"""Script 3, piece 2: over-the-air recording. TRANSMITS.
+
+Sends the tone at config.fc + f_tone through the TX antenna, records
+DURATION_S seconds on the RX antenna, and saves the samples (.npy) and the
+settings (.json) to data/raw/ for offline processing (plot_capture.py).
+
+Run: python -m scripts.capture
+"""
 import time, json
 import numpy as np
 from datetime import datetime
@@ -43,6 +51,7 @@ def rms_dbfs(x):
     return 20 * np.log10(rms/config.adc_full_scale)
 
 def main():
+    """Record one labelled take, save it, and print checks (timing, level, peak, TX off)."""
     sdr = pluto_io.connect()
     label = input("Label (no dots, e.g. wave50cm): ").strip() or "test"
     print("Laptop Wi-Fi/BT off?") 
