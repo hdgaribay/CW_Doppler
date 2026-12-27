@@ -663,3 +663,81 @@ frames lost here are the hand reversing.
   above it.
 
 **My own notes:** **[fill in]**
+
+---
+
+## 2026-12-27: Script 6. First live run (`scripts/live_radar.py`)
+
+**Goal:** show the spectrum, spectrogram and signed velocity in real time.
+
+**Setup**
+- Antennas on TX and RX: **[fill in: stock Pluto antennas? distance to the hand]**
+- fc = 2.475 GHz, tone +100 kHz, TX -40 dB, RX gain 40 dB, 1 MSPS
+- Laptop Wi-Fi / Bluetooth: **[fill in: on / off]**. Run time: **[fill in]**
+
+**How it works**
+- A **reader thread** only calls `rx()` and puts buffers in a queue (10 buffers at most).
+  If the queue is full, the lost buffer is counted, not hidden.
+- Every 20 ms, a timer in the main thread takes the waiting buffers, processes them
+  (`LiveProcessor`: mixdown, `StreamDecimator`, mean of each frame removed, spectrum,
+  `detect_doppler`) and redraws the window (`LiveWindow`, last 9.6 s).
+- Closing the window, Ctrl-C, or any error stops the reader first and then TX.
+
+### Offline checks before transmitting
+- Replaying the Script 3 recordings buffer by buffer gives exactly the same spectra
+  as processing them whole. Detections: still 0/305, wave50cm 186/305,
+  toward_then_away 33/305.
+- Reader thread on a simulated Pluto (16.5 ms transfer per buffer, 60 buffers):
+
+  | Work per buffer | Lost without the thread | Lost with the thread |
+  |---:|---:|---:|
+  | 40 ms | 0 | 0 |
+  | 55 ms | 4 | 0 |
+  | 80 ms | 26 | 5 (counted) |
+
+- Processing takes about 3 ms per buffer and drawing about 4 ms (drawing measured
+  without a real screen).
+- TX is off at the end when the window is closed, on Ctrl-C, and when `start_tone`,
+  the reader or the drawing fails (simulated). In simulation, earlier drafts
+  kept transmitting after Ctrl-C and after a reader error; both were fixed before
+  the first live run.
+
+### Live results
+
+| Check | Result |
+|---|---|
+| Buffers dropped | 0 |
+| Push toward / pull away | positive / negative |
+| Staying still | "no target" |
+| Delay | keeps up, does not fall behind |
+
+Figure: `figures/live_radar.png` (waving a hand, about 2 to 3 waves per second).
+
+### Observations
+- The hand appears as a zigzag in the spectrogram, reaching about ±30 Hz (1.8 m/s),
+  while most velocity dots sit near ±0.5 m/s. Two effects:
+  1. **Frame length.** A frame covers 0.256 s, more than half of one wave, and blends
+     different speeds. Simulated point target with a peak speed of 1.5 m/s:
+
+     | Waves per second | 0.256 s frame reads | 0.128 s frame reads |
+     |---:|---:|---:|
+     | 0.5 | 1.45 m/s | 1.46 m/s |
+     | 1.1 | 1.42 m/s | 1.45 m/s |
+     | 2.5 | 1.30 m/s | 1.40 m/s |
+
+  2. **Strongest reflector, not the fastest** (likely; not checked, the live samples are
+     not saved). The palm or forearm moves more slowly than the fingertips.
+- "No target" while the hand reverses is expected: no clear peak outside the guard.
+
+### Conclusions
+1. Live spectrum, spectrogram and signed velocity work, with no lost buffers.
+2. For Script 7, use a target that moves as one solid piece and does not reverse
+   quickly (a flat board, or a person walking steadily), not a waving hand.
+
+### Open questions
+- Does the Pluto stop transmitting if the program is killed and `stop_tx` never runs?
+  Not tested. Until then: unplug the USB cable in that case.
+- Does the reader thread give back the full 65.5 ms on the real Pluto? Only simulated;
+  the live load is far below the limit either way.
+
+**My own notes:** **[fill in]**
