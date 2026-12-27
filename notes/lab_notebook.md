@@ -317,3 +317,170 @@ when the peak is not far enough above the noise.
 - What was the event at about 8.1 s in `toward_then_away`?
 
 **My own notes:** **[fill in]**
+
+---
+
+## 2026-12-20: Script 3, piece 4. Velocity track with a detection threshold
+
+**Goal:** turn each spectrogram frame into one number, the radial velocity of the
+strongest moving target, or "no target" when nothing is moving.
+
+**Method** (`velocity_track` in `scripts/plot_capture.py`), per frame (512 samples
+= 0.256 s, a new frame every 64 samples = 32 ms):
+1. Keep only ±150 Hz (±9 m/s, faster than a hand); every extra noise bin is one
+   more chance of a false alarm.
+2. `peak_freq` (±4 Hz guard, parabolic interpolation).
+3. **Detection:** the peak's level must be at least **15 dB above the median** of
+   the frame. The median is the noise level; the target occupies only a few of
+   the about 77 bins, so it does not move the median.
+4. Detected: `doppler_to_velocity(f_d, settings["rx_lo"])`. Not detected: NaN
+   ("no measurement", not 0 m/s; plots leave a gap, `np.nan*` functions skip it).
+
+### Choosing the threshold
+Peak minus median, in dB, over the 305 frames of each take:
+
+| Take | Median frame | 90th percentile | Max | Detected at 10 / 12 / **15** / 20 dB |
+|---|---:|---:|---:|---|
+| still | 7.7 | 10.2 | 29.6 | 38 / 20 / **17** / 13 |
+| wave50cm | 33.6 | 39.6 | 44.2 | 269 / 265 / **260** / 255 |
+| toward_then_away | 7.5 | 25.3 | 40.8 | 75 / 57 / **51** / 42 |
+
+- In a frame with only noise, the strongest of about 77 bins sits about 8 dB above
+  the median (exponential power per bin: about ln(77) = 4.3 times the mean, and
+  the median is 1.6 dB below the mean). The still take's typical frame, 7.7 dB,
+  matches. 15 dB leaves a margin over that; the hand reaches 30 to 40 dB.
+
+### Results
+Figures: `figures/capture_<take>_results.png` (spectrogram on top, velocity below,
+same time axis and the same ±6 m/s range).
+
+| Take | Detected frames | Velocity | Notes |
+|---|---:|---|---|
+| still | 17 / 305 | -0.75 to +0.35 m/s | in two clusters: 0 to 0.7 s, and about 5 s |
+| wave50cm | 260 / 305 | -1.16 to +1.16 m/s | near-sinusoidal, one cycle about every 0.9 s |
+| toward_then_away | 51 / 305 | +2.36 (push) to -1.36 m/s (pull) | **none during the hold** (2 to 4.2 s) |
+
+### Observations
+- **The 17 still detections are clutter, not noise.** All are within ±13 Hz, at
+  the moments where the 0 Hz line brightens (the clutter settling at the start)
+  or bumps (about 5 s). A wider guard (8 or 10 Hz) still leaves 9. They should go
+  with a `"highpass"` clutter removal (Script 6). Same effect in
+  `toward_then_away` from 4.8 to 6 s: scattered dots within ±0.8 m/s after the
+  hold, where the clutter differs from the 10 s average.
+- **The wave track has gaps at each zero crossing:** while the hand reverses, its
+  echo sits inside the ±4 Hz guard. The known slow-target limit.
+- **The track reads lower than the edges of the streaks.** Push: track +2.36 m/s,
+  streak edge about +3 m/s. Pull: track -1.36 m/s, streak edge about -4.5 m/s.
+  `peak_freq` follows the strongest reflector (palm, forearm), while the edge of
+  the streak is the fastest part (fingertips), which reflects less. This spread
+  of velocities from one body is micro-Doppler. For Script 7, decide which
+  "velocity" is compared with the reference (strongest peak, centroid, or edge).
+- **Neighbouring points are not independent.** Frames overlap by 87.5% (448 of
+  512 samples), so about 8 consecutive points share most of their data: 305
+  points per 10 s are about 40 independent measurements. This matters for the
+  confidence of the bias and RMSE in Script 7.
+
+### Conclusions
+1. The detection threshold works: no noise detections in any take, and nothing
+   detected while the hand is held still.
+2. The remaining false detections are clutter residue near 0 Hz (below 0.8 m/s).
+   They limit the smallest speed that can be trusted until the clutter removal
+   can follow changes.
+3. Script 3 is complete: band scan, transmit and record, spectrogram, velocity
+   track, with the sign verified on hardware.
+
+### Open questions
+- Should the noise level come from the median of ±150 Hz, or from a band away
+  from the target and the 0 Hz line? Check how the detection count changes with
+  `f_max`.
+- Which velocity definition will the reference measure best (Script 7)?
+
+**My own notes:** **[fill in]**
+
+---
+
+## 2026-12-26: Script 4. Dropped-sample check from rx() timing (`scripts/stream_test.py`)
+
+**Goal:** find out whether samples are lost between `rx()` calls, in a plain
+capture and with processing between calls (as Script 6 will have), and explain
+the extra ~0.18 s in `capture.py`'s timing.
+
+**Why it matters:** the Pluto samples at 1 MSPS whatever Python is doing. If
+Python asks for buffers too slowly, the queue on the Pluto fills and new samples
+are thrown away. The joined array still looks continuous, but time has jumped:
+a phase jump (smear or fake streak in the spectrogram) and a wrong time axis
+(`t = n / fs`) for the comparison with the reference.
+
+**Setup:** receive-only (no `start_tone`), RX gain 40, 1 MSPS, `ip:192.168.2.1`,
+buffer 65,536 samples (65.5 ms of signal per `rx()`). Laptop Wi-Fi/Bluetooth:
+**[fill in: on / off]**.
+
+**Method:** for each simulated work load, `rx_destroy_buffer()` (fresh start, empty
+queue), then 153 `rx()` calls (10 s of signal), each followed by
+`time.sleep(work)` to stand in for processing. Per-call time and total wall time
+measured with `time.perf_counter()`.
+- startup = first call minus one buffer period (buffer creation).
+- excess = total - 153 × 65.5 ms - startup - work (the last sleep). Time when
+  samples were produced but not received. An upper estimate of samples lost:
+  it also counts buffers still waiting in the queue.
+- keeping up = excess under one buffer period.
+
+### Results
+
+| Work | Startup | Mean call | Min call | Excess | Keeping up |
+|---:|---:|---:|---:|---:|---|
+| 0 ms | 36 ms | 65.5 ms | 57.0 ms | +0.001 s | yes |
+| 30 ms | 34 ms | 34.9 ms | 20.1 ms | -0.000 s | yes |
+| 50 ms | 23 ms | 16.7 ms | 14.3 ms | +0.238 s | no |
+| 60 ms | 44 ms | 16.4 ms | 13.8 ms | +1.730 s | no |
+| 70 ms | 40 ms | 16.6 ms | 13.7 ms | +3.267 s | no |
+| 100 ms | 43 ms | 16.4 ms | 13.9 ms | +7.803 s | no |
+
+### Observations
+- **Plain capture keeps up:** at work 0 each call waits exactly one buffer period
+  (65.5 ms) and there is no excess. The Script 3 recordings have no dropped
+  samples, as far as timing can show.
+- **Each `rx()` costs about 16.5 ms of transfer** (256 KB over the USB network
+  link, about 16 MB/s). Calls never return faster than about 14 ms, even when far
+  behind, and the transfer does not overlap with the processing. So each buffer
+  costs work + 16.5 ms, which must fit in 65.5 ms:
+
+  | Work | Behind per call (work + 16.5 - 65.5 ms) | × 153 calls | Measured excess |
+  |---:|---:|---:|---:|
+  | 50 ms | 1.0 ms | 0.15 s | 0.24 s |
+  | 60 ms | 10.9 ms | 1.67 s | 1.73 s |
+  | 70 ms | 21.1 ms | 3.23 s | 3.27 s |
+  | 100 ms | 50.9 ms | 7.79 s | 7.80 s |
+
+  The model matches the measurements from 60 ms up.
+- **Processing budget: about 49 ms per 65,536-sample buffer** (65.5 - 16.5), not
+  the 65.5 ms I first predicted. A bigger buffer does not help: the transfer
+  grows with it, so the budget stays at about 75% of the buffer period.
+- **50 ms is at the edge:** an excess of 0.24 s is about 3.6 buffers, roughly the
+  size of the queue, so it was falling behind but may not have lost samples yet.
+  From 60 ms up, the excess is far beyond any queue: samples were lost. Which
+  ones exactly would need the tone-phase test (transmits).
+- **The 0.18 s in `capture.py` is not dropped samples.** Startup is only 23 to
+  44 ms (36 ms at work 0). The rest is `capture()`'s own work after the last
+  `rx()`, timed offline on arrays of the same size: concatenate + trim +
+  `astype(complex128)` about 66 ms, clipping check about 66 ms. 36 + 132 ≈ 170 ms,
+  which matches the 0.17 to 0.19 s measured.
+- **A "fast call" counter does not work on real hardware.** It was designed on a
+  fake device whose calls returned in 0.1 ms when a buffer was waiting; the real
+  Pluto never returns faster than about 14 ms because of the transfer. It stayed
+  at 0 even 7.8 s behind. Use the excess, not the call duration.
+
+### Conclusions
+1. No samples are lost in a plain capture loop.
+2. Script 6 must keep its processing under about 49 ms per buffer; aim for 30 to
+   35 ms to leave margin for plotting and Windows hiccups.
+3. To get the full 65.5 ms back: read buffers in a separate thread (it only calls
+   `rx()` and puts buffers in a queue) and process in the main thread, so the
+   transfer overlaps with the processing. To check in Script 6.
+
+### Open questions
+- How long does the DSP chain actually take on one 65,536-sample buffer?
+- How many buffers does the Pluto queue hold (where exactly do losses start)?
+- Optional: confirm a drop directly with the tone-phase test (loopback, transmits).
+
+**My own notes:** **[fill in]**
