@@ -511,3 +511,87 @@ decimate once, and spectrum_db + peak_freq about 2.05 times (131 new samples at
 - Optional: confirm a drop directly with the tone-phase test (loopback, transmits).
 
 **My own notes:** **[fill in]**
+
+---
+
+## 2026-12-27: Script 5. Synthetic Doppler over cable (`scripts/synthetic_doppler.py`)
+
+**Goal:** give the radar chain a "target" whose Doppler shift is known exactly, and
+measure the bias, spread and sign of its velocity estimate.
+
+**Method:** transmit at 100 kHz + Δ and still mix down by 100 kHz. The tone lands at
+Δ Hz, just as an echo with f_d = Δ would. TX and RX share one clock, so Δ is exact
+and any error comes from the radio or the DSP. Processing is the Script 3 chain
+(`to_baseband`, `spectrogram_db`, `velocity_track`), not a separate copy.
+
+**Setup**
+- SMA cable from TX to RX, antennas off: **[fill in: cable length / attenuator]**
+- fc = 2.475 GHz, TX -40 dB, amplitude 0.5, RX gain 30 dB, 1 MSPS, 2 s per Δ
+  (55 spectrogram frames)
+- TX buffer 200,000 samples: the shortest that holds whole cycles for every Δ
+  (100,005 Hz needs a multiple of 200,000). A seam jump would put false lines
+  every fs/N = 5 Hz.
+
+### Results
+
+| Δ (Hz) | Detected | Median f_d (Hz) | Bias (Hz) | Std (Hz) | Median v (m/s) | True v (m/s) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0 | 7/55 | +2.435 | n/a | 7.8438 | +0.147 | 0.000 |
+| +5 | 55/55 | +5.276 | +0.276 | 0.0043 | +0.320 | +0.303 |
+| -5 | 55/55 | -5.276 | -0.276 | 0.0045 | -0.320 | -0.303 |
+| +25 | 55/55 | +25.047 | +0.047 | 0.0022 | +1.517 | +1.514 |
+| -25 | 55/55 | -25.047 | -0.047 | 0.0023 | -1.517 | -1.514 |
+| +100 | 55/55 | +99.952 | -0.048 | 0.0020 | +6.054 | +6.056 |
+| -100 | 55/55 | -99.953 | +0.047 | 0.0023 | -6.054 | -6.056 |
+
+### Observations
+- **Sign:** right at all six nonzero offsets (+Δ gives +v, approaching).
+- **Bias at ±25 and ±100 Hz:** 0.047 Hz, about 3 mm/s. A simulated cable (tone plus
+  noise, no radio effects) gives the same bias, so it comes from the parabolic
+  interpolation, not from the radio. It depends on where the tone falls between bins.
+- **Bias at ±5 Hz:** 0.276 Hz, about 17 mm/s or 5.5%. 5 Hz is 1.28 bins, so its
+  strongest bin (3.9 Hz) is masked by the ±4 Hz guard, and `peak_freq`
+  extrapolates from the next one (7.8 Hz).
+- **Spread:** about 0.002 Hz (0.1 mm/s) at ±25 and ±100 Hz, for a strong tone.
+
+### False detections at Δ = 0
+Checked on a second Δ = 0 capture (`data/raw/synth_delta0.npy`, 5/55 detected):
+- All 5 are neighbouring frames (centers 0.48 to 0.61 s) around **one event at about
+  0.52 s: the tone's phase moved by about 0.3° for roughly 10 ms.** Bridging over that
+  section leaves 1 detection.
+- Cause unknown. No wideband burst at that moment. Possible: a knock to the cable or
+  desk, or a synthesizer glitch.
+- The level also settles by 0.4% in the first 0.3 s after TX starts, but there are no
+  false detections there, so waiting after `start_tone` would not help.
+- The 5 frames read -1, +4, -12, +12, -12 Hz. A real target cannot jump like that
+  every 32 ms, so a frame-to-frame smoothness check would reject them. A high-pass
+  clutter filter would not: a sudden blip spreads over many frequencies.
+- The tone here is 73 counts; the antenna leakage was about 3.2. The same blip over
+  the air would be about 27 dB weaker, probably below the threshold.
+
+### Tone-phase drop test (open since Script 4)
+The same capture answers it. One lost 65,536-sample buffer would shift the phase of a
+100 kHz tone by 216°. The largest step between baseband samples was 0.33°, so this 2 s
+capture lost no buffers. This agrees with the timing test.
+
+### Conclusions
+1. The chain measures a known Doppler shift to within 0.05 Hz (3 mm/s) away from the
+   guard band, with the right sign.
+2. Near the guard band (0.3 m/s) the bias grows to about 17 mm/s.
+3. **Limits of this test:** one strong, clean tone. It says nothing about weak echoes,
+   a body with parts moving at different speeds, or motion not straight at the
+   antennas. Those need the reference comparison in Script 7.
+
+### For the error budget (Script 7)
+
+| Source | Size |
+|---|---|
+| Interpolation bias, away from the guard | about 3 mm/s |
+| Bias next to the guard (0.3 m/s) | about 17 mm/s |
+| Jitter from the radio, strong tone | about 0.1 mm/s |
+
+### Open questions
+- What caused the 0.3° phase blip, and how often does it happen?
+- How much does the spread grow for an echo as weak as a real target?
+
+**My own notes:** **[fill in]**
