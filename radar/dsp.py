@@ -61,6 +61,39 @@ def decimate(x):
         x = signal.upfirdn(h, x, down=M)
     return x
 
+def decimate_stage(x, h, M, hist, skip):
+    """Filter x with h and keep every Mth sample, continuing from the previous buffer.
+
+    hist: last input samples of the previous buffer (length a multiple of M, >= len(h) - 1).
+    skip: index in x of the first sample to keep.
+    Returns (y, hist, skip); pass the new hist and skip in with the next buffer.
+    """
+    z = np.concatenate([hist, x])
+    n_out = len(range(skip, len(x), M))
+    first = len(hist) // M
+    y = signal.upfirdn(h, z[skip:], down=M)
+    y = y[first:first + n_out]
+    new_hist = z[-len(hist):]
+    new_skip = (skip - len(x)) % M
+    return y, new_hist, new_skip
+
+
+class StreamDecimator:
+    """decimate() for a live stream: 1 MSPS -> 2 kSPS, remembering state between buffers."""
+
+    def __init__(self):
+        """Start with no past samples (zeros) in every stage."""
+        self.stages = []
+        for h, M in filters:
+            n_hist = int(np.ceil((len(h) - 1) / M)) * M
+            self.stages.append({"h": h, "M": M, "hist": np.zeros(n_hist, complex), "skip": 0})
+    def process(self, x):
+        """Decimate the next buffer of the stream; returns its 2 kSPS samples."""
+        for s in self.stages:
+            x, s["hist"], s["skip"] = decimate_stage(x, s["h"], s["M"], s["hist"], s["skip"])
+        return x
+
+
 def remove_clutter(x,method):
     """Remove the stationary part of the signal (the 0 Hz component).
 
@@ -107,6 +140,24 @@ def peak_freq(f,P_db,guard_hz = config.guard_hz):
     delta_f = f[1] - f[0] # bin spacing
     f_hat = f[k] + delta * delta_f 
     return f_hat
+
+
+def detect_doppler(f, P_db, threshold_db=15.0, f_max=150.0, guard_hz=config.guard_hz):
+    """Doppler (Hz) of the strongest moving target in one spectrum, or NaN if there is none.
+
+    The peak must be threshold_db above the median and higher than both neighbouring
+    bins, so the slope of leftover clutter at 0 Hz is not mistaken for a target.
+    """
+    band = np.abs(f) <= f_max
+    fb = f[band]
+    P = P_db[band]
+    is_peak = np.zeros(len(P), bool)
+    is_peak[1:-1] = (P[1:-1] > P[:-2]) & (P[1:-1] > P[2:])
+    search = np.where(is_peak & (np.abs(fb) >= guard_hz), P, -np.inf)
+    k = np.argmax(search)
+    if search[k] - np.median(P) < threshold_db:
+        return np.nan
+    return peak_freq(fb[k - 1:k + 2], P[k - 1:k + 2], guard_hz=0)
 
 def doppler_to_velocity(f_d,fc = config.fc):
     """Convert a Doppler shift f_d (Hz) to radial velocity (m/s): v = f_d * c / (2 * fc).

@@ -285,7 +285,8 @@ Verified on hardware. (Script 5 checks it again with known synthetic offsets.)
   reflector, so the clutter differs between the hold and the rest. One mean for
   the whole take fits neither (clutter amplitude varied 2.91-3.38, phase 10°). The
   same effect as the fall, smaller. Second real case for a `"highpass"` clutter
-  method (Script 6).
+  method (Script 6). *Corrected 2026-12-27: a high-pass is not needed, see the
+  Script 6 entry.*
 - Small events at about 5.1 s (+25 Hz streak, likely a small movement) and 8.1 s
   (thin vertical line, about -80 to +40 Hz: sudden, burst-like).
   **[fill in: anything happen at about 8 s?]**
@@ -364,7 +365,8 @@ same time axis and the same ±6 m/s range).
 - **The 17 still detections are clutter, not noise.** All are within ±13 Hz, at
   the moments where the 0 Hz line brightens (the clutter settling at the start)
   or bumps (about 5 s). A wider guard (8 or 10 Hz) still leaves 9. They should go
-  with a `"highpass"` clutter removal (Script 6). Same effect in
+  with a `"highpass"` clutter removal (Script 6). *Corrected 2026-12-27: tested,
+  and they do not; see the Script 6 entry.* Same effect in
   `toward_then_away` from 4.8 to 6 s: scattered dots within ±0.8 m/s after the
   hold, where the clutter differs from the 10 s average.
 - **The wave track has gaps at each zero crossing:** while the hand reverses, its
@@ -593,5 +595,71 @@ capture lost no buffers. This agrees with the timing test.
 ### Open questions
 - What caused the 0.3° phase blip, and how often does it happen?
 - How much does the spread grow for an echo as weak as a real target?
+
+**My own notes:** **[fill in]**
+
+---
+
+## 2026-12-27: Script 6, offline preparation. Clutter removal and detection
+
+**Goal:** choose a clutter removal and a detection rule that work live, one frame at
+a time. Tested offline on the Script 3 recordings; nothing transmitted.
+
+### Correction: a high-pass filter does not fix the false detections
+The Script 3 entries say a high-pass clutter filter should remove the false
+detections near 0 Hz. Tested, with the Script 3 detection rule (strongest bin
+outside ±4 Hz, 15 dB above the median):
+
+| Clutter removal | still | toward_then_away | of which during the hold |
+|---|---:|---:|---:|
+| Mean of the whole recording (Script 3) | 17/305 | 51/305 | 0 |
+| High-pass, 2nd order, 1 Hz | 15/305 | 102/305 | 18 |
+| Mean of each 512-sample frame | 20/305 | 107/305 | 25 |
+
+**Real cause:** the detection rule. The leftover clutter line is wider than the guard,
+so the strongest bin outside the guard is often only the slope of that line, not a
+peak of its own.
+
+### Fix: only accept true peaks
+Of the bins that are higher than both neighbours, take the strongest one outside the
+guard. With the mean of each frame removed (prototype results):
+
+| Take | Strongest bin (Script 3 rule) | Strongest bin, rejected if not a peak | Strongest true peak |
+|---|---:|---:|---:|
+| still | 20/305 | 0/305 | **0/305** |
+| wave50cm | 278/305 | 185/305 | **187/305** |
+| toward_then_away, hold | 25 | 0 | **0** |
+| toward_then_away, pull (4.15 to 4.65 s) | not counted | 4, down to -0.49 m/s | **10, down to -3.46 m/s** |
+
+- Checking the strongest bin afterwards is not enough: during the pull the clutter
+  slope is stronger than the hand, so the whole frame was thrown away. Searching
+  among true peaks finds the hand behind it.
+- 0 false alarms in 6,243 frames of simulated noise.
+
+### The cost: a minimum speed
+Simulated steady tone next to strong clutter:
+
+| Tone | Speed | Detected | Error |
+|---:|---:|---:|---:|
+| 6.0 Hz | 0.36 m/s | 0% | n/a |
+| 6.25 Hz | 0.38 m/s | about 92% | -0.33 Hz |
+| 6.5 Hz | 0.39 m/s | 100% | -0.3 Hz |
+| 8 Hz | 0.48 m/s | 100% | +0.05 Hz |
+
+**Speeds below about 0.4 m/s read as "no target".** The Script 3 rule did report them,
+but with a 5.5% error at 0.3 m/s (Script 5) and false detections. Most of the wave
+frames lost here are the hand reversing.
+
+### Decisions
+1. Script 6 subtracts the mean of each frame: `remove_clutter(frame, "mean")`. It
+   needs no memory between buffers. No high-pass filter.
+2. New `dsp.detect_doppler` with the true-peak rule. `velocity_track` stays as it is, so
+   the Script 3 and 5 results can be reproduced.
+3. `dsp.StreamDecimator`: zero difference from `decimate` when run buffer by buffer
+   (random data, odd buffer sizes, and the `wave50cm` recording); about 0.6 ms per buffer.
+
+### For the error budget (Script 7)
+- Minimum detectable speed about 0.4 m/s; error up to about 0.33 Hz (20 mm/s) just
+  above it.
 
 **My own notes:** **[fill in]**
