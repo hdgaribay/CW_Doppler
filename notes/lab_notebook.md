@@ -477,9 +477,36 @@ measured with `time.perf_counter()`.
 3. To get the full 65.5 ms back: read buffers in a separate thread (it only calls
    `rx()` and puts buffers in a queue) and process in the main thread, so the
    transfer overlaps with the processing. To check in Script 6.
+4. The DSP chain uses about 2 ms of that budget (see below).
+
+### DSP timing per buffer (`scripts/dsp_timing.py`, offline)
+Each step timed 50 times on one 65,536-sample complex128 buffer (random data:
+content does not matter for timing). Per buffer, Script 6 runs mixdown and
+decimate once, and spectrum_db + peak_freq about 2.05 times (131 new samples at
+2 kSPS, one spectrum per hop of 64).
+
+| Step | Median | Max |
+|---|---:|---:|
+| mixdown (65,536 samples) | 1.84 ms | 3.26 ms |
+| decimate (65,536 → 131) | 0.28 ms | 0.47 ms |
+| spectrum_db (512 points) | 0.05 ms | 0.33 ms |
+| peak_freq | < 0.01 ms | 0.05 ms |
+
+**Total ≈ 2.2 ms per buffer (median), about 4 ms worst case: about 4-5% of the
+49 ms budget.**
+- `mixdown` is the most expensive step: one complex exponential (a sine and a
+  cosine) per input sample.
+- `decimate` is cheap because `upfirdn` is polyphase: it computes only the
+  outputs it keeps (about 0.4 M multiply-adds over the three stages: 6,554 × 53,
+  655 × 63, 131 × 85).
+- The DSP is not the bottleneck; plotting in Script 6 will be (about 45 ms left
+  per buffer). Not worth optimizing `mixdown`.
+- The stateful decimator Script 6 needs must not filter at the full rate and
+  then discard (e.g. `lfilter` then keep every Mth sample): that computes all
+  outputs, about 10× the stage-1 work. Time it with `dsp_timing.py`.
 
 ### Open questions
-- How long does the DSP chain actually take on one 65,536-sample buffer?
+- How long does pyqtgraph take to update the plots per buffer (Script 6)?
 - How many buffers does the Pluto queue hold (where exactly do losses start)?
 - Optional: confirm a drop directly with the tone-phase test (loopback, transmits).
 
