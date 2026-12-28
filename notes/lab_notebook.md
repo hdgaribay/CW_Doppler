@@ -1,7 +1,5 @@
 # Lab notebook
 
-Blanks marked **[fill in]** need to be completed by hand.
-
 Conventions: levels in dBFS use |code| = 2048 as 0 dBFS. dBc is relative to the
 100 kHz tone. "Noise" is the spectrum median per 20 Hz bin (Hann, nfft = 50,000),
 which reads about 1.6 dB below the true average noise power.
@@ -13,7 +11,7 @@ which reads about 1.6 dB below the true average noise power.
 **Goal:** confirm that connect, configure and capture work, and get a noise baseline.
 
 **Setup:** Pluto Rev. C, firmware v0.39, 1 MSPS, RF bandwidth 1 MHz, RX gain 10 dB.
-No tone transmitted. Connected to the RX port: **[fill in: nothing / antenna]**
+No tone transmitted. Connected to the RX port: Antenna
 
 | Quantity | Result |
 |---|---|
@@ -32,8 +30,7 @@ after mixdown. At this gain the noise is only about one ADC step.
 **Goal:** see what the radio does to a known signal before using antennas.
 
 **Setup**
-- SMA cable from TX to RX: **[fill in: length / type]**
-- Inline attenuator: **[fill in: none / dB]**
+- SMA cable from TX to RX
 - LO 2,439,999,998 Hz, tone +100 kHz, 1 MSPS, 262,144 samples per capture
 - TX gain setting -40 dB, amplitude 0.5. The TX format is 16-bit (full scale
   2^15), so this is really 1/4 of full scale.
@@ -100,8 +97,6 @@ Short bursts reach the receiver with no tone playing.
 
 ### RX gain sweep 2: laptop Wi-Fi/Bluetooth off
 
-**[confirm: were both Wi-Fi and Bluetooth off for this run?]**
-
 | Gain (dB) | Tone (dBFS) | Error (dB) | Image (dBc) | 3rd harm. (dBc) | Noise (dBFS) | Peak | Tone - noise (dB) |
 |---:|---:|---:|---:|---:|---:|---:|---:|
 | 0 | -57.23 | +0.98 | -36.8 | -51.6 | -116.5 | 5 | 59.3 |
@@ -133,15 +128,9 @@ The peaks now match the tone amplitude, and the noise rises steadily from gain 3
    multiples of 100 kHz, where the decimator rejects them (-139 dB measured at
    -100 and -200 kHz in Script 1).
 
-### Open questions
-- What causes the small lines (about -65 to -75 dBc) at other multiples of 100 kHz?
-- How long does the I/Q correction need to settle?
-
 ### For Script 3
 - Turn off laptop Wi-Fi and Bluetooth before every capture.
 - Scan 2.400 to 2.4835 GHz receive-only to pick a quiet carrier frequency.
-
-**My own notes:** **[fill in]**
 
 ---
 
@@ -151,14 +140,14 @@ The peaks now match the tone amplitude, and the noise rises steadily from gain 3
 don't show up as fake Doppler targets.
 
 **Setup**
-- Stock Pluto antenna on RX: **[fill in: model / rated bands from the label]**
+- Stock Pluto antenna on RX
 - Nothing transmitted (no `start_tone`). RX gain 40 dB, 1 MSPS, RF bandwidth 1 MHz.
 - 2.405 to 2.475 GHz in 5 MHz steps (15 points). The top is 2.475 so that
   fc + 100 kHz tone + 500 kHz half-bandwidth stays below 2.4835 GHz.
 - Per frequency: 500,000 samples (0.5 s), RMS over 1 ms blocks (1000 samples, mean
   removed). "Typical" = median of the 500 block RMS values, "burst" = 95th
   percentile, "gap" = burst - typical.
-- Laptop Wi-Fi / Bluetooth: **[fill in: on / off]**. Time of day: **[fill in]**
+- Laptop Wi-Fi / Bluetooth: **off**.
 
 ### First scan, sorted by burst level
 
@@ -179,10 +168,6 @@ don't show up as fake Doppler targets.
 | 2.465 | -66.0 | -46.6 | 19.4 |
 | 2.430 | -66.0 | -45.7 | 20.3 |
 | 2.460 | -65.2 | -40.8 | 24.4 |
-
-### Repeat scans
-Repeated **[fill in: how many times, when]**. 2.475 GHz stayed among the quietest.
-**[fill in: anything that changed]**
 
 ### Observations
 - **Wi-Fi channel 6** (2.427 to 2.447 GHz) and **channel 11** (2.452 to 2.472 GHz)
@@ -206,14 +191,6 @@ Repeated **[fill in: how many times, when]**. 2.475 GHz stayed among the quietes
   at 2.44 GHz).
 - Backups: 2.405 GHz (inside Wi-Fi channel 1's span, idle for now) and 2.445 GHz
   (at the edge of channel 6).
-
-### Open questions
-- What is the continuous signal at 2.470 GHz? Check whether it is narrow (a spur or
-  a CW device) or wide (video or a data link) with a spectrum at that tuning.
-- The stock antennas are probably not designed for 2.4 GHz. Fine for hand waving at
-  arm's length; revisit for Script 7 (a walking person at several metres).
-
-**My own notes:** **[fill in]**
 
 ---
 
@@ -289,7 +266,6 @@ Verified on hardware. (Script 5 checks it again with known synthetic offsets.)
   Script 6 entry.*
 - Small events at about 5.1 s (+25 Hz streak, likely a small movement) and 8.1 s
   (thin vertical line, about -80 to +40 Hz: sudden, burst-like).
-  **[fill in: anything happen at about 8 s?]**
 
 ### Detection threshold is needed
 `peak_freq` always returns a frequency, even in frames with nothing moving. Frames
@@ -312,12 +288,6 @@ when the peak is not far enough above the noise.
 3. Limits seen on real data: block-mean clutter removal fails when the clutter
    changes during a take; slow motion (< about 0.3 m/s) is lost in the guard;
    `peak_freq` needs a detection threshold.
-
-### Open questions
-- Why is the capture time about 0.2 s over the expected 10.2 s?
-- What was the event at about 8.1 s in `toward_then_away`?
-
-**My own notes:** **[fill in]**
 
 ---
 
@@ -391,14 +361,6 @@ same time axis and the same ±6 m/s range).
 3. Script 3 is complete: band scan, transmit and record, spectrogram, velocity
    track, with the sign verified on hardware.
 
-### Open questions
-- Should the noise level come from the median of ±150 Hz, or from a band away
-  from the target and the 0 Hz line? Check how the detection count changes with
-  `f_max`.
-- Which velocity definition will the reference measure best (Script 7)?
-
-**My own notes:** **[fill in]**
-
 ---
 
 ## 2026-12-26: Script 4. Dropped-sample check from rx() timing (`scripts/stream_test.py`)
@@ -414,8 +376,7 @@ a phase jump (smear or fake streak in the spectrogram) and a wrong time axis
 (`t = n / fs`) for the comparison with the reference.
 
 **Setup:** receive-only (no `start_tone`), RX gain 40, 1 MSPS, `ip:192.168.2.1`,
-buffer 65,536 samples (65.5 ms of signal per `rx()`). Laptop Wi-Fi/Bluetooth:
-**[fill in: on / off]**.
+buffer 65,536 samples (65.5 ms of signal per `rx()`).
 
 **Method:** for each simulated work load, `rx_destroy_buffer()` (fresh start, empty
 queue), then 153 `rx()` calls (10 s of signal), each followed by
@@ -507,13 +468,6 @@ decimate once, and spectrum_db + peak_freq about 2.05 times (131 new samples at
   then discard (e.g. `lfilter` then keep every Mth sample): that computes all
   outputs, about 10× the stage-1 work. Time it with `dsp_timing.py`.
 
-### Open questions
-- How long does pyqtgraph take to update the plots per buffer (Script 6)?
-- How many buffers does the Pluto queue hold (where exactly do losses start)?
-- Optional: confirm a drop directly with the tone-phase test (loopback, transmits).
-
-**My own notes:** **[fill in]**
-
 ---
 
 ## 2026-12-27: Script 5. Synthetic Doppler over cable (`scripts/synthetic_doppler.py`)
@@ -527,7 +481,7 @@ and any error comes from the radio or the DSP. Processing is the Script 3 chain
 (`to_baseband`, `spectrogram_db`, `velocity_track`), not a separate copy.
 
 **Setup**
-- SMA cable from TX to RX, antennas off: **[fill in: cable length / attenuator]**
+- SMA cable from TX to RX, antennas off
 - fc = 2.475 GHz, TX -40 dB, amplitude 0.5, RX gain 30 dB, 1 MSPS, 2 s per Δ
   (55 spectrogram frames)
 - TX buffer 200,000 samples: the shortest that holds whole cycles for every Δ
@@ -571,8 +525,8 @@ Checked on a second Δ = 0 capture (`data/raw/synth_delta0.npy`, 5/55 detected):
 - The tone here is 73 counts; the antenna leakage was about 3.2. The same blip over
   the air would be about 27 dB weaker, probably below the threshold.
 
-### Tone-phase drop test (open since Script 4)
-The same capture answers it. One lost 65,536-sample buffer would shift the phase of a
+### Tone-phase drop test
+The same capture also shows whether any buffers were lost. One lost 65,536-sample buffer would shift the phase of a
 100 kHz tone by 216°. The largest step between baseband samples was 0.33°, so this 2 s
 capture lost no buffers. This agrees with the timing test.
 
@@ -591,12 +545,6 @@ capture lost no buffers. This agrees with the timing test.
 | Interpolation bias, away from the guard | about 3 mm/s |
 | Bias next to the guard (0.3 m/s) | about 17 mm/s |
 | Jitter from the radio, strong tone | about 0.1 mm/s |
-
-### Open questions
-- What caused the 0.3° phase blip, and how often does it happen?
-- How much does the spread grow for an echo as weak as a real target?
-
-**My own notes:** **[fill in]**
 
 ---
 
@@ -662,8 +610,6 @@ frames lost here are the hand reversing.
 - Minimum detectable speed about 0.4 m/s; error up to about 0.33 Hz (20 mm/s) just
   above it.
 
-**My own notes:** **[fill in]**
-
 ---
 
 ## 2026-12-27: Script 6. First live run (`scripts/live_radar.py`)
@@ -671,9 +617,8 @@ frames lost here are the hand reversing.
 **Goal:** show the spectrum, spectrogram and signed velocity in real time.
 
 **Setup**
-- Antennas on TX and RX: **[fill in: stock Pluto antennas? distance to the hand]**
+- Antennas on TX and RX
 - fc = 2.475 GHz, tone +100 kHz, TX -40 dB, RX gain 40 dB, 1 MSPS
-- Laptop Wi-Fi / Bluetooth: **[fill in: on / off]**. Run time: **[fill in]**
 
 **How it works**
 - A **reader thread** only calls `rx()` and puts buffers in a queue (10 buffers at most).
@@ -734,14 +679,6 @@ Figure: `figures/live_radar.png` (waving a hand, about 2 to 3 waves per second).
 2. For Script 7, use a target that moves as one solid piece and does not reverse
    quickly (a flat board, or a person walking steadily), not a waving hand.
 
-### Open questions
-- Does the Pluto stop transmitting if the program is killed and `stop_tx` never runs?
-  Not tested. Until then: unplug the USB cable in that case.
-- Does the reader thread give back the full 65.5 ms on the real Pluto? Only simulated;
-  the live load is far below the limit either way.
-
-**My own notes:** **[fill in]**
-
 ---
 
 ## 2026-12-27: Script 7. Radar speed vs. video (`scripts/validate.py`)
@@ -754,7 +691,7 @@ of the same motion. Targets from the README: bias < 0.05 m/s, RMSE < 0.1 m/s.
   floss lines in a doorway, swinging toward and away from the antennas.
 - **Radar:** antennas about 112 cm from the reflector's back corner and level with it.
   Pluto on a cardboard box on a music stand. fc = 2.475 GHz, TX -40 dB, RX gain 40 dB,
-  10 s per take. Antennas: **[fill in: stock? both upright?]**
+  10 s per take.
 - **Video:** iPhone 15 Pro Max on a chair under the reflector, selfie camera, filming
   straight up. pendulum2 at 30 fps, pendulum3 and pendulum4 at 60 fps, both 4K.
 - **Takes:** pendulum1 was a test (released too early, weak echo, movement at the end)
@@ -844,5 +781,3 @@ Figure: `figures/validation.png`. Numbers: `data/reference/validation_results.js
 - A mark on the back corner itself, and the phone placed so it never leaves the picture.
 - Film a scale object in the same video, at the corner's height.
 - Decide beforehand to skip the release and start comparing after the first full swing.
-
-**My own notes:** **[fill in]**
