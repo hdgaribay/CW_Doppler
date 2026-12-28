@@ -741,3 +741,108 @@ Figure: `figures/live_radar.png` (waving a hand, about 2 to 3 waves per second).
   the live load is far below the limit either way.
 
 **My own notes:** **[fill in]**
+
+---
+
+## 2026-12-27: Script 7. Radar speed vs. video (`scripts/validate.py`)
+
+**Goal:** measure how accurate the radar's speed is, against an independent measurement
+of the same motion. Targets from the README: bias < 0.05 m/s, RMSE < 0.1 m/s.
+
+### Setup
+- **Target:** corner reflector (cardboard box corner lined with foil) hung on two
+  floss lines in a doorway, swinging toward and away from the antennas.
+- **Radar:** antennas about 112 cm from the reflector's back corner and level with it.
+  Pluto on a cardboard box on a music stand. fc = 2.475 GHz, TX -40 dB, RX gain 40 dB,
+  10 s per take. Antennas: **[fill in: stock? both upright?]**
+- **Video:** iPhone 15 Pro Max on a chair under the reflector, selfie camera, filming
+  straight up. pendulum2 at 30 fps, pendulum3 and pendulum4 at 60 fps, both 4K.
+- **Takes:** pendulum1 was a test (released too early, weak echo, movement at the end)
+  and has no usable video. pendulum2, 3 and 4 are all used; none was left out for
+  looking worse.
+
+### Method
+1. The back corner, where the three foil sides meet, was clicked by hand in Tracker:
+   20 points per second (15 for pendulum2). Frames where it was out of view were
+   skipped, not guessed. Click scatter about 2 to 3 mm.
+2. **Scale:** 18 pixels per cm in the half-size clips (`PX_PER_M = 1800`), from a video
+   of two marks 42.5 cm apart held 76 cm above the chair, the corner's height.
+   Uncertainty about 2%: the ceiling vent appears 3 to 4% larger in that video than
+   in the pendulum videos.
+3. Video speed: Savitzky-Golay slope (9 points, order 3), separately between gaps.
+   Chosen on a simulated pendulum (within 0.1%); 7 points, order 2 read 3 to 5% low.
+4. Radar speed: `LiveProcessor`, the same code as the live radar, with times corrected
+   for the filter delay (4.5 ms).
+5. **Only one value is fitted per take:** the shift between the two clocks, chosen for the
+   smallest RMSE. This makes the RMSE slightly optimistic. The scale, the takes and the
+   smoothing were fixed before the final numbers.
+
+### Results
+
+| Take | Shift (s) | Readings | Bias (m/s) | RMSE (m/s) | Median error (m/s) | Speed ratio (radar / video) |
+|---|---:|---:|---:|---:|---:|---:|
+| pendulum2 | 2.16 | 39 | +0.014 | 0.110 | 0.059 | 0.95 |
+| pendulum3 | 2.62 | 66 | +0.000 | 0.185 | 0.088 | 0.83 |
+| pendulum4 | 3.48 | 54 | -0.003 | 0.127 | 0.085 | 0.94 |
+| **All** | | **159** | **+0.002** | **0.151** | 0.079 | 0.90 |
+
+- **Bias: pass** (< 0.05 m/s).
+- **RMSE: fail** (< 0.1 m/s), in every take.
+
+Figure: `figures/validation.png`. Numbers: `data/reference/validation_results.json`.
+
+### Observations
+- **The low bias hides a speed error.** Errors on the way in and on the way out cancel.
+  Overall the radar reads about 10% low.
+- **Most of the error is in the first full swing**, the fastest one (looked up after
+  seeing the results, so this is an observation, not a result):
+
+  | Part | Readings | RMSE (m/s) |
+  |---|---:|---:|
+  | First full swing | 77 | 0.207 |
+  | Everything after it | 82 | 0.063 |
+
+  The worst 10% of the readings make up 56% of the squared error.
+- The radar's first swings have double humps the video does not have, clearest in
+  pendulum3. **Cause unknown.** Candidates: the reflector tilting or wobbling after the
+  release, echoes from other parts of it, or the hand moving away. The turning seen in
+  the video (about 10 to 15° during the swings of pendulum3 and 4) does not explain it
+  by itself.
+- The echo was weaker than expected: about 9 to 13 dB below a hand at 50 cm.
+- Consecutive readings overlap by 87.5%, so 159 readings are roughly 20 independent ones.
+- **No check against the pendulum formula:** the measured period (2.0 s) is longer than
+  the string length gives (about 1.8 s for 79 cm). Air dragged along by the light, large
+  reflector is a likely reason, not a proven one.
+
+### Error budget (for speeds up to about 1 m/s)
+
+| Source | Size (m/s) | From |
+|---|---:|---|
+| Video scale (2%) | up to 0.02 | scale video and vent comparison |
+| Video clicks and smoothing | 0.02, up to 0.04 next to gaps | simulated pendulum |
+| Radar frame blending (0.256 s) | about 0.03 at the peaks | simulation, Script 6 (3% low) |
+| Radar interpolation | 0.003, up to 0.02 near the minimum speed | Scripts 5 and 6 |
+| Radar jitter, strong tone | 0.0001 | Script 5 |
+| Direction of motion (height, angle) | about 1%, 0.01 | geometry |
+| **Known sources together** (root sum of squares) | **about 0.05** | |
+| **Measured, first full swing** | **0.21** | not explained by the above |
+| **Measured, after it** | **0.06** | about what the known sources give |
+
+### Conclusions
+1. The radar follows the motion with the right sign and shape, with almost no bias.
+2. It does **not** meet the RMSE target: 0.151 m/s against 0.1 m/s.
+3. After the first swing the error is about the size of the known sources. In the first
+   swing something else adds most of the error.
+
+### Limitations
+- One target, one distance (1.1 m), straight at the antennas, up to about 1.2 m/s.
+  Not tested from the README matrix: 3 m and 5 m, 30° and 60°, about 2 m/s, and people.
+- 0.3 m/s, also in the matrix, is below the radar's minimum of about 0.4 m/s.
+
+### If repeated
+- Two floss lines 30 cm apart at the top, so the reflector cannot turn; more weight.
+- A mark on the back corner itself, and the phone placed so it never leaves the picture.
+- Film a scale object in the same video, at the corner's height.
+- Decide beforehand to skip the release and start comparing after the first full swing.
+
+**My own notes:** **[fill in]**
